@@ -308,14 +308,14 @@ impl Frame3 {
 }
 
 struct Element {
-    dofs: [usize; 12],
+    dofs: [Option<usize>; 12],
     to_local: Matrix12,
     stiffness: Matrix12,
     load: Vector12,
 }
 
 impl Element {
-    fn new(frame: &Frame3, member: &Member) -> Result<Self, FrameError> {
+    fn new(frame: &Frame3, member: &Member, stride: usize) -> Result<Self, FrameError> {
         let [start, end] = member.joints.map(|id| id.0);
         let (length, x) = direction(frame.joints[start].position, frame.joints[end].position)?;
         let z = match member.beam {
@@ -380,11 +380,9 @@ impl Element {
 
         Ok(Self {
             dofs: std::array::from_fn(|i| {
-                if i < 6 {
-                    6 * start + i
-                } else {
-                    6 * end + i - 6
-                }
+                let axis = i % 6;
+                let joint = if i < 6 { start } else { end };
+                (axis < stride).then_some(stride * joint + axis)
             }),
             to_local,
             stiffness,
@@ -421,26 +419,42 @@ fn solve(frame: &Frame3) -> Result<Results, FrameError> {
     if frame.joints.is_empty() {
         return Err(FrameError::Empty);
     }
-    let size = frame.joints.len() * 6;
+    // An axial-only model has no rotational stiffness and needs only the
+    // three translational DOFs per joint in its assembled matrix.
+    let stride = if frame.members.iter().any(|member| member.beam.is_some()) {
+        6
+    } else {
+        3
+    };
+    let size = frame.joints.len() * stride;
     let mut stiffness = DMatrix::zeros(size, size);
     let mut loads = DVector::zeros(size);
+    let mut moments = Vec::with_capacity(frame.joints.len());
     for (i, joint) in frame.joints.iter().enumerate() {
         let force = joint.axes.transpose() * Vector3::from_row_slice(&joint.load[..3]);
         let moment = joint.axes.transpose() * Vector3::from_row_slice(&joint.load[3..]);
-        loads.fixed_rows_mut::<3>(6 * i).copy_from(&force);
-        loads.fixed_rows_mut::<3>(6 * i + 3).copy_from(&moment);
+        if moment.iter().any(|value| !value.is_finite()) {
+            return Err(FrameError::NumericalRange);
+        }
+        if stride == 6 {
+            loads.fixed_rows_mut::<3>(stride * i + 3).copy_from(&moment);
+        } else if (0..3).any(|axis| moment[axis] != 0.0 && joint.prescribed[axis + 3].is_none()) {
+            return Err(FrameError::UnsupportedMoment(JointId(i)));
+        }
+        loads.fixed_rows_mut::<3>(stride * i).copy_from(&force);
+        moments.push(moment);
     }
     let elements = frame
         .members
         .iter()
-        .map(|member| Element::new(frame, member))
+        .map(|member| Element::new(frame, member, stride))
         .collect::<Result<Vec<_>, _>>()?;
     let mut rotational_axes = vec![Matrix3::zeros(); frame.joints.len()];
     for element in &elements {
         // Track which directions actually transfer moment. Scaling this
         // geometric test by beam stiffness could discard weak but active DOFs.
         for end in [0, 6] {
-            let joint = element.dofs[end] / 6;
+            let joint = element.dofs[end].expect("element has translations") / stride;
             for axis in end + 3..end + 6 {
                 if element.stiffness[(axis, axis)] > 0.0 {
                     let direction = element
@@ -453,9 +467,14 @@ fn solve(frame: &Frame3) -> Result<Results, FrameError> {
         }
         let k = element.to_local.transpose() * element.stiffness * element.to_local;
         let p = element.to_local.transpose() * element.load;
-        for (i, row) in element.dofs.into_iter().enumerate() {
+        let active_dofs = element
+            .dofs
+            .into_iter()
+            .enumerate()
+            .filter_map(|(local, global)| global.map(|global| (local, global)));
+        for (i, row) in active_dofs.clone() {
             loads[row] += p[i];
-            for (j, column) in element.dofs.into_iter().enumerate() {
+            for (j, column) in active_dofs.clone() {
                 stiffness[(row, column)] += k[(i, j)];
             }
         }
@@ -473,8 +492,8 @@ fn solve(frame: &Frame3) -> Result<Results, FrameError> {
     let mut rotation_changes = Vec::new();
     for (i, joint) in frame.joints.iter().enumerate() {
         let mut rotations = Vec::new();
-        for (axis, value) in joint.prescribed.into_iter().enumerate() {
-            let dof = 6 * i + axis;
+        for (axis, value) in joint.prescribed.into_iter().take(stride).enumerate() {
+            let dof = stride * i + axis;
             match value {
                 Some(value) => prescribed[dof] = value,
                 None if axis < 3 => free.push(dof),
@@ -548,19 +567,27 @@ fn solve(frame: &Frame3) -> Result<Results, FrameError> {
         member_forces: Vec::with_capacity(elements.len()),
     };
     for (i, joint) in frame.joints.iter().enumerate() {
-        let u = displacement.fixed_rows::<6>(6 * i).into_owned();
-        let r = Vector6::from_fn(|axis, _| {
-            if joint.prescribed[axis].is_some() {
-                residual[6 * i + axis]
+        let u = Vector6::from_fn(|axis, _| {
+            if axis < stride {
+                displacement[stride * i + axis]
             } else {
+                joint.prescribed[axis].unwrap_or(0.0)
+            }
+        });
+        let r = Vector6::from_fn(|axis, _| {
+            if joint.prescribed[axis].is_none() {
                 0.0
+            } else if axis < stride {
+                residual[stride * i + axis]
+            } else {
+                -moments[i][axis - 3]
             }
         });
         results.displacement.push(to_global(joint, u));
         results.reaction.push(to_global(joint, r));
     }
     for element in elements {
-        let u = Vector12::from_fn(|i, _| displacement[element.dofs[i]]);
+        let u = Vector12::from_fn(|i, _| element.dofs[i].map_or(0.0, |dof| displacement[dof]));
         let f = element.stiffness * (element.to_local * u) - element.load;
         if f.iter().any(|value| !value.is_finite()) {
             return Err(FrameError::NumericalRange);

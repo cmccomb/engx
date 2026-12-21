@@ -124,3 +124,30 @@ fn spatial_frame_transfers_resultants_through_rigid_joints() -> Result<(), Frame
     }
     Ok(())
 }
+
+#[test]
+fn axial_only_frames_preserve_restrained_rotations_and_moment_reactions() -> Result<(), FrameError>
+{
+    let mut frame = Frame3::new();
+    let base = frame.add_fixed_joint([0.0; 3])?;
+    let tip = frame.add_pinned_joint([2.0, 0.0, 0.0])?;
+    frame.add_bar(base, tip, BEAM.elastic_modulus, BEAM.area)?;
+    frame.set_prescribed(
+        base,
+        [
+            Some(0.0),
+            Some(0.0),
+            Some(0.0),
+            Some(0.5),
+            Some(0.0),
+            Some(0.0),
+        ],
+    )?;
+    frame.set_load(base, [0.0, 0.0, 0.0, 10.0, 0.0, 0.0])?;
+    frame.evaluate()?;
+    near(frame.joint_displacement(base).unwrap()[3], 0.5);
+    near(frame.joint_reaction(base).unwrap()[3], -10.0);
+    frame.set_load(tip, [0.0, 0.0, 0.0, 0.0, 20.0, 0.0])?;
+    assert_eq!(frame.evaluate(), Err(FrameError::UnsupportedMoment(tip)));
+    Ok(())
+}
