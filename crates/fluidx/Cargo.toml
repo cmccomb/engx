@@ -1,0 +1,11 @@
+[package]
+name = "fluidx"
+description = "Linear steady incompressible flow in pipe networks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+circuitx = { version = "0.1.0", path = "../circuitx" }
+thiserror.workspace = true
