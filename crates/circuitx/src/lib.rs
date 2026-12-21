@@ -4,6 +4,9 @@ mod analysis;
 
 use thiserror::Error;
 
+/// Complex RMS phasor, stored as real and imaginary parts.
+pub type Phasor = nalgebra::Complex<f64>;
+
 /// Identifies a node in its parent circuit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NodeId(usize);
@@ -12,7 +15,7 @@ pub struct NodeId(usize);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct BranchId(usize);
 
-/// A linear DC branch between two nodes.
+/// A linear branch between two nodes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Component {
     /// Positive resistance in ohms.
@@ -21,6 +24,26 @@ pub enum Component {
     CurrentSource(f64),
     /// Imposed voltage in volts, start potential minus end potential.
     VoltageSource(f64),
+    /// Capacitance in farads.
+    Capacitor(f64),
+    /// Inductance in henries.
+    Inductor(f64),
+    /// Independent current source with separate DC and AC operating values.
+    CurrentSignal { dc: f64, ac: Phasor },
+    /// Independent voltage source with separate DC and AC operating values.
+    VoltageSignal { dc: f64, ac: Phasor },
+    /// Output current in A is `siemens * (V(control_start) - V(control_end))`.
+    VoltageControlledCurrent {
+        control_start: NodeId,
+        control_end: NodeId,
+        siemens: f64,
+    },
+    /// Output voltage in V is `gain * (V(control_start) - V(control_end))`.
+    VoltageControlledVoltage {
+        control_start: NodeId,
+        control_end: NodeId,
+        gain: f64,
+    },
 }
 
 /// Voltage, current, and absorbed power of an oriented branch.
@@ -34,6 +57,31 @@ pub struct BranchResult {
     pub power: f64,
 }
 
+/// Phasor branch voltage and current and absorbed complex power in VA.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AcBranchResult {
+    pub voltage: Phasor,
+    pub current: Phasor,
+    pub power: Phasor,
+}
+
+/// Immutable solution at one frequency.
+#[derive(Clone, Debug)]
+pub struct AcResults {
+    voltages: Vec<Phasor>,
+    branches: Vec<AcBranchResult>,
+}
+
+impl AcResults {
+    pub fn node_voltage(&self, node: NodeId) -> Option<Phasor> {
+        self.voltages.get(node.0).copied()
+    }
+
+    pub fn branch_result(&self, branch: BranchId) -> Option<AcBranchResult> {
+        self.branches.get(branch.0).copied()
+    }
+}
+
 #[derive(Clone, Debug, Error, PartialEq, Eq)]
 pub enum CircuitError {
     #[error("unknown node {0:?}")]
@@ -44,6 +92,10 @@ pub enum CircuitError {
     SameNode,
     #[error("resistance and conductance must be positive and finite")]
     InvalidResistance,
+    #[error("capacitance and inductance must be positive and finite")]
+    InvalidReactiveValue,
+    #[error("AC frequency in hertz must be positive and finite")]
+    InvalidFrequency,
     #[error("source value must be finite")]
     InvalidSource,
     #[error("the circuit is singular or ill-conditioned; check floating nodes and ideal voltage constraints")]
@@ -149,7 +201,7 @@ impl Circuit {
         if start == end {
             return Err(CircuitError::SameNode);
         }
-        validate(component)?;
+        self.validate(component)?;
         let id = BranchId(self.branches.len());
         self.branches.push(Branch {
             start,
@@ -166,7 +218,7 @@ impl Circuit {
         branch: BranchId,
         component: Component,
     ) -> Result<(), CircuitError> {
-        validate(component)?;
+        self.validate(component)?;
         self.branches
             .get_mut(branch.0)
             .ok_or(CircuitError::UnknownBranch(branch))?
@@ -178,8 +230,32 @@ impl Circuit {
     /// Solves for node voltages and branch results using modified nodal analysis.
     pub fn evaluate(&mut self) -> Result<(), CircuitError> {
         self.results = None;
-        self.results = Some(analysis::solve(self)?);
+        let solution = analysis::solve(self, None)?;
+        self.results = Some(Results {
+            voltages: solution.voltages.into_iter().map(|v| v.re).collect(),
+            branches: solution
+                .branches
+                .into_iter()
+                .map(|b| BranchResult {
+                    voltage: b.voltage.re,
+                    current: b.current.re,
+                    power: b.power.re,
+                })
+                .collect(),
+        });
         Ok(())
+    }
+
+    /// Solves linear sinusoidal steady state at the specified frequency in Hz.
+    ///
+    /// An ideal DC source has zero AC excitation. Use a signal component to
+    /// set an AC excitation. This leaves any cached DC results available.
+    pub fn evaluate_ac(&self, frequency_hz: f64) -> Result<AcResults, CircuitError> {
+        let omega = std::f64::consts::TAU * frequency_hz;
+        if !omega.is_finite() || omega <= 0.0 {
+            return Err(CircuitError::InvalidFrequency);
+        }
+        analysis::solve(self, Some(omega))
     }
 
     pub fn node_voltage(&self, node: NodeId) -> Option<f64> {
@@ -189,18 +265,50 @@ impl Circuit {
     pub fn branch_result(&self, branch: BranchId) -> Option<BranchResult> {
         self.results.as_ref()?.branches.get(branch.0).copied()
     }
-}
 
-fn validate(component: Component) -> Result<(), CircuitError> {
-    match component {
-        Component::Resistor(value)
-            if value <= 0.0 || !value.is_finite() || !value.recip().is_finite() =>
-        {
-            Err(CircuitError::InvalidResistance)
+    fn validate(&self, component: Component) -> Result<(), CircuitError> {
+        match component {
+            Component::Resistor(value)
+                if value <= 0.0 || !value.is_finite() || !value.recip().is_finite() =>
+            {
+                Err(CircuitError::InvalidResistance)
+            }
+            Component::Capacitor(value) | Component::Inductor(value)
+                if value <= 0.0 || !value.is_finite() =>
+            {
+                Err(CircuitError::InvalidReactiveValue)
+            }
+            Component::CurrentSource(value) | Component::VoltageSource(value)
+                if !value.is_finite() =>
+            {
+                Err(CircuitError::InvalidSource)
+            }
+            Component::CurrentSignal { dc, ac } | Component::VoltageSignal { dc, ac }
+                if !dc.is_finite() || !ac.re.is_finite() || !ac.im.is_finite() =>
+            {
+                Err(CircuitError::InvalidSource)
+            }
+            Component::VoltageControlledCurrent {
+                control_start,
+                control_end,
+                siemens: gain,
+            }
+            | Component::VoltageControlledVoltage {
+                control_start,
+                control_end,
+                gain,
+            } => {
+                for node in [control_start, control_end] {
+                    if node.0 >= self.node_count {
+                        return Err(CircuitError::UnknownNode(node));
+                    }
+                }
+                if !gain.is_finite() {
+                    return Err(CircuitError::InvalidSource);
+                }
+                Ok(())
+            }
+            _ => Ok(()),
         }
-        Component::CurrentSource(value) | Component::VoltageSource(value) if !value.is_finite() => {
-            Err(CircuitError::InvalidSource)
-        }
-        _ => Ok(()),
     }
 }

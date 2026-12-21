@@ -1,6 +1,6 @@
 [package]
 name = "circuitx"
-description = "DC analysis of linear resistor networks with ideal sources"
+description = "Linear DC and AC circuit analysis"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -32,23 +32,7 @@ impl Element {
         stiffness[(0, 3)] = -axial;
         stiffness[(3, 0)] = -axial;
         if let Some(inertia) = member.inertia {
-            let ei_over_l = member.elastic_modulus * inertia / length;
-            let shear_rotation = 6.0 * ei_over_l / length;
-            let shear = 2.0 * shear_rotation / length;
-            let rotation = 4.0 * ei_over_l;
-            let rotation_cross = 2.0 * ei_over_l;
-            if [shear, shear_rotation, rotation, rotation_cross]
-                .iter()
-                .any(|value| !value.is_finite() || *value <= 0.0)
-            {
-                return Err(FrameError::NumericalRange);
-            }
-            let bending = [
-                [shear, shear_rotation, -shear, shear_rotation],
-                [shear_rotation, rotation, -shear_rotation, rotation_cross],
-                [-shear, -shear_rotation, shear, -shear_rotation],
-                [shear_rotation, rotation_cross, -shear_rotation, rotation],
-            ];
+            let bending = bending_stiffness(member.elastic_modulus, inertia, length)?;
             let indices = [1, 2, 4, 5];
             for (i, row) in indices.into_iter().enumerate() {
                 for (j, column) in indices.into_iter().enumerate() {
@@ -173,7 +157,7 @@ pub(super) fn solve(frame: &Frame) -> Result<Results, FrameError> {
     })
 }
 
-fn solve_free(
+pub(crate) fn solve_free(
     stiffness: &DMatrix<f64>,
     load: &DVector<f64>,
     free: &[usize],
@@ -195,6 +179,13 @@ fn solve_free(
         stiffness[(free[i], free[j])] * scale[i] * scale[j]
     });
     let rhs = DVector::from_fn(free.len(), |i, _| load[free[i]] * scale[i]);
+    if matrix
+        .iter()
+        .chain(rhs.iter())
+        .any(|value| !value.is_finite())
+    {
+        return Err(FrameError::NumericalRange);
+    }
     let factor = matrix.cholesky().ok_or(FrameError::Unstable)?;
     // Rotation of a member with very different axial and bending stiffness
     // can leave roundoff at a true zero pivot even after diagonal scaling.
@@ -215,4 +206,28 @@ fn solve_free(
         return Err(FrameError::NumericalRange);
     }
     Ok(displacement)
+}
+
+pub(crate) fn bending_stiffness(
+    e: f64,
+    inertia: f64,
+    length: f64,
+) -> Result<[[f64; 4]; 4], FrameError> {
+    let ei_over_l = e * inertia / length;
+    let shear_rotation = 6.0 * ei_over_l / length;
+    let shear = 2.0 * shear_rotation / length;
+    let rotation = 4.0 * ei_over_l;
+    let rotation_cross = 2.0 * ei_over_l;
+    if [shear, shear_rotation, rotation, rotation_cross]
+        .iter()
+        .any(|v| !v.is_finite() || *v <= 0.0)
+    {
+        return Err(FrameError::NumericalRange);
+    }
+    Ok([
+        [shear, shear_rotation, -shear, shear_rotation],
+        [shear_rotation, rotation, -shear_rotation, rotation_cross],
+        [-shear, -shear_rotation, shear, -shear_rotation],
+        [shear_rotation, rotation_cross, -shear_rotation, rotation],
+    ])
 }

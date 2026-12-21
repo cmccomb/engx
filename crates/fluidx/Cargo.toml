@@ -1,6 +1,6 @@
 [package]
 name = "fluidx"
-description = "Linear steady incompressible flow in pipe networks"
+description = "Steady incompressible flow in nonlinear pipe networks"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

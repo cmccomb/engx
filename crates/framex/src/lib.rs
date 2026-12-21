@@ -1,6 +1,9 @@
 #![doc = include_str!("../README.md")]
 
 mod analysis;
+mod spatial;
+
+pub use spatial::{BeamProperties3, Frame3, Load3, Point3};
 
 use thiserror::Error;
 
@@ -91,10 +94,14 @@ pub enum FrameError {
     InvalidProperty(&'static str),
     #[error("member endpoints must have a positive, finite separation")]
     InvalidLength,
-    #[error("axial-only members cannot carry a transverse distributed load")]
+    #[error("axial-only members cannot carry distributed transverse forces or moments")]
     TransverseBarLoad,
-    #[error("a moment is applied to free rotation at {0:?}, which has no attached beam")]
+    #[error("a moment is applied to free rotation at {0:?}, which has no rotational stiffness")]
     UnsupportedMoment(JointId),
+    #[error("axis reference must be finite, nonzero, and nonparallel")]
+    InvalidAxes,
+    #[error("an applied member load cannot be balanced by the rotational releases")]
+    IncompatibleReleaseLoad,
     #[error("the frame has no joints")]
     Empty,
     #[error("the frame stiffness is singular or numerically ill-conditioned")]

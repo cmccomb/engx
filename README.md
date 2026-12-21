@@ -5,11 +5,11 @@ use `engx` to import multiple solvers from one dependency.
 
 | Crate | Analysis |
 | --- | --- |
-| [framex](crates/framex/README.md) | Linear 2D beams, frames, trusses, and mixed beam–bar models |
+| [framex](crates/framex/README.md) | Linear 2D and 3D frames, trusses, and mixed beam–bar models |
 | [trussx](https://crates.io/crates/trussx) | 3D pin-jointed truss analysis and design |
-| [circuitx](crates/circuitx/README.md) | Linear DC circuits with ideal voltage and current sources |
-| [linkagex](crates/linkagex/README.md) | Planar four-bar linkage positions and angle sweeps |
-| [fluidx](crates/fluidx/README.md) | Linear steady incompressible pipe networks |
+| [circuitx](crates/circuitx/README.md) | Linear DC and AC networks with RLC branches and controlled sources |
+| [linkagex](crates/linkagex/README.md) | Planar and spatial multi-loop linkage closure and four-bar sweeps |
+| [fluidx](crates/fluidx/README.md) | Steady incompressible pipe networks with elevation, pumps, and nonlinear losses |
 
 ## Local use
 
@@ -40,18 +40,16 @@ fn main() -> Result<(), engx::framex::FrameError> {
 }
 ```
 
-## Planar truss integration
+## Truss integration
 
 In `framex`, member type governs load transfer and joint supports govern
-restraint. An axial bar transfers only force along its axis. A pinned or
-roller support restrains the specified joint translations, and `Support`
-also allows explicit rotational restraint. A joint connected only to bars
-has no active rotation unless a rotational support takes an applied moment.
+restraint. An axial bar transfers only force along its axis. Supports set
+the joint's constrained directions. An unrestrained rotation that transmits
+no moment is omitted from the solve.
 
-The parity test compares planar bar models with the published `trussx`
-0.3 API, including both displacement components, reactions, and signed
-member axial forces. The eventual `trussx` adapter can lower strictly planar,
-out-of-plane-restrained trusses into `Frame` and map the results back by joint
-and member ID. The adapter would pass resolved nodal loads, including
-self-weight, and preserve `trussx` material, buckling, and design calculations.
-Spatial truss analysis continues to require a 3D solver.
+The parity suite compares planar and spatial bar models with the published
+`trussx` 0.3 API, checking displacements, support reactions, and signed member
+forces. A future `trussx` adapter can lower its geometry, axial properties,
+restraints, and assembled loads (including self-weight) into `Frame3`, map
+the results back by joint and member ID, and preserve the material, buckling,
+and design calculations in `trussx`.

@@ -1,5 +1,9 @@
 #![doc = include_str!("../README.md")]
 
+mod mechanism;
+
+pub use mechanism::{Configuration, JointId, Mechanism, Motion};
+
 use thiserror::Error;
 
 /// Two Cartesian coordinates, measured in the linkage's length unit.
@@ -23,6 +27,18 @@ pub enum LinkageError {
     Unreachable,
     #[error("the circle constraints coincide and the pose is underdetermined")]
     Indeterminate,
+    #[error("unknown joint {0:?}")]
+    UnknownJoint(JointId),
+    #[error("link endpoints must be distinct")]
+    SameJoint,
+    #[error("position or motion direction is invalid")]
+    InvalidJoint,
+    #[error("the seed belongs to a different joint topology")]
+    IncompatibleSeed,
+    #[error("the prescribed motion leaves a free or singular mechanism")]
+    Underconstrained,
+    #[error("link constraints did not converge")]
+    NoConvergence,
     #[error("pose coordinates exceeded the numerical range")]
     NumericalRange,
 }

@@ -1,6 +1,8 @@
 #![doc = include_str!("../README.md")]
 
-use circuitx::{BranchId, Circuit, CircuitError};
+mod analysis;
+
+use circuitx::CircuitError;
 use thiserror::Error;
 
 /// Identifies a junction in its parent network.
@@ -24,9 +26,13 @@ pub struct PipeResult {
 pub enum FluidError {
     #[error("unknown junction {0:?}")]
     UnknownJunction(JunctionId),
+    #[error("unknown pipe {0:?}")]
+    UnknownPipe(PipeId),
     #[error("pipe endpoints must be distinct")]
     SameJunction,
-    #[error("hydraulic resistance and conductance must be positive and finite")]
+    #[error(
+        "pressure loss coefficients must be finite, nonnegative, and provide a positive resistance"
+    )]
     InvalidResistance,
     #[error("{0} must be finite")]
     NonFinite(&'static str),
@@ -36,6 +42,8 @@ pub enum FluidError {
     Singular,
     #[error("assembly or solution exceeded the numerical range")]
     NumericalRange,
+    #[error("network solve did not converge")]
+    NoConvergence,
     #[error("network assembly failed: {0}")]
     Assembly(CircuitError),
 }
@@ -44,13 +52,15 @@ pub enum FluidError {
 struct Junction {
     pressure: Option<f64>,
     injection: f64,
+    elevation: f64,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Pipe {
     start: JunctionId,
     end: JunctionId,
-    resistance: f64,
+    loss: PipeLoss,
+    pressure_rise: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -60,12 +70,35 @@ struct Results {
     pipes: Vec<PipeResult>,
 }
 
-/// Editable network of linear hydraulic resistances and imposed boundaries.
-#[derive(Clone, Debug, Default)]
+/// Loss law `drop = linear * Q + quadratic * Q * abs(Q)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PipeLoss {
+    /// Linear coefficient in Pa·s/m³.
+    pub linear: f64,
+    /// Quadratic coefficient in Pa·s²/m⁶.
+    pub quadratic: f64,
+}
+
+/// Editable network of steady hydraulic links with pressure and flow boundaries.
+#[derive(Clone, Debug)]
 pub struct PipeNetwork {
     junctions: Vec<Junction>,
     pipes: Vec<Pipe>,
     results: Option<Results>,
+    density: f64,
+    gravity: f64,
+}
+
+impl Default for PipeNetwork {
+    fn default() -> Self {
+        Self {
+            junctions: Vec::new(),
+            pipes: Vec::new(),
+            results: None,
+            density: 1_000.0,
+            gravity: 9.80665,
+        }
+    }
 }
 
 impl PipeNetwork {
@@ -87,6 +120,24 @@ impl PipeNetwork {
         end: JunctionId,
         resistance: f64,
     ) -> Result<PipeId, FluidError> {
+        validate_resistance(resistance)?;
+        self.add_loss_pipe(
+            start,
+            end,
+            PipeLoss {
+                linear: resistance,
+                quadratic: 0.0,
+            },
+        )
+    }
+
+    /// Adds a link with linear and/or quadratic pressure losses.
+    pub fn add_loss_pipe(
+        &mut self,
+        start: JunctionId,
+        end: JunctionId,
+        loss: PipeLoss,
+    ) -> Result<PipeId, FluidError> {
         for junction in [start, end] {
             if junction.0 >= self.junctions.len() {
                 return Err(FluidError::UnknownJunction(junction));
@@ -95,15 +146,67 @@ impl PipeNetwork {
         if start == end {
             return Err(FluidError::SameJunction);
         }
-        validate_resistance(resistance)?;
+        if !loss.linear.is_finite()
+            || !loss.quadratic.is_finite()
+            || loss.linear < 0.0
+            || loss.quadratic < 0.0
+            || (loss.linear == 0.0 && loss.quadratic == 0.0)
+        {
+            return Err(FluidError::InvalidResistance);
+        }
         let id = PipeId(self.pipes.len());
         self.pipes.push(Pipe {
             start,
             end,
-            resistance,
+            loss,
+            pressure_rise: 0.0,
         });
         self.results = None;
         Ok(id)
+    }
+
+    /// Sets a constant pressure rise in Pa acting from start to end.
+    pub fn set_pressure_rise(&mut self, pipe: PipeId, rise: f64) -> Result<(), FluidError> {
+        if !rise.is_finite() {
+            return Err(FluidError::NonFinite("pressure rise"));
+        }
+        self.pipes
+            .get_mut(pipe.0)
+            .ok_or(FluidError::UnknownPipe(pipe))?
+            .pressure_rise = rise;
+        self.results = None;
+        Ok(())
+    }
+
+    /// Sets a junction's elevation in metres above a common datum.
+    pub fn set_elevation(
+        &mut self,
+        junction: JunctionId,
+        elevation: f64,
+    ) -> Result<(), FluidError> {
+        if !elevation.is_finite() {
+            return Err(FluidError::NonFinite("elevation"));
+        }
+        self.junctions
+            .get_mut(junction.0)
+            .ok_or(FluidError::UnknownJunction(junction))?
+            .elevation = elevation;
+        self.results = None;
+        Ok(())
+    }
+
+    /// Sets density (kg/m³) and gravitational acceleration (m/s²).
+    pub fn set_hydrostatics(&mut self, density: f64, gravity: f64) -> Result<(), FluidError> {
+        if !density.is_finite() || density <= 0.0 {
+            return Err(FluidError::InvalidProperty("density"));
+        }
+        if !gravity.is_finite() || gravity < 0.0 || !(density * gravity).is_finite() {
+            return Err(FluidError::InvalidProperty("gravitational acceleration"));
+        }
+        self.density = density;
+        self.gravity = gravity;
+        self.results = None;
+        Ok(())
     }
 
     /// Sets or clears an imposed junction pressure in Pa.
@@ -136,71 +239,10 @@ impl PipeNetwork {
         Ok(())
     }
 
-    /// Solves junction continuity and the linear pressure-drop law for each pipe.
+    /// Solves junction continuity and pipe pressure losses.
     pub fn evaluate(&mut self) -> Result<(), FluidError> {
         self.results = None;
-
-        // Pressure and volumetric flow satisfy the same node balances as
-        // voltage and current in a DC resistor network.
-        let mut circuit = Circuit::new();
-        let reference = circuit.ground();
-        let nodes: Vec<_> = self.junctions.iter().map(|_| circuit.add_node()).collect();
-        let mut reservoirs: Vec<Option<BranchId>> = Vec::with_capacity(nodes.len());
-        for (&node, junction) in nodes.iter().zip(&self.junctions) {
-            let reservoir = junction
-                .pressure
-                .map(|pressure| circuit.add_voltage_source(node, reference, pressure))
-                .transpose()
-                .map_err(FluidError::Assembly)?;
-            reservoirs.push(reservoir);
-            if junction.injection != 0.0 {
-                circuit
-                    .add_current_source(reference, node, junction.injection)
-                    .map_err(FluidError::Assembly)?;
-            }
-        }
-        let pipes = self
-            .pipes
-            .iter()
-            .map(|pipe| {
-                circuit
-                    .add_resistor(nodes[pipe.start.0], nodes[pipe.end.0], pipe.resistance)
-                    .map_err(FluidError::Assembly)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        circuit.evaluate().map_err(|error| match error {
-            CircuitError::Singular => FluidError::Singular,
-            CircuitError::NumericalRange => FluidError::NumericalRange,
-            other => FluidError::Assembly(other),
-        })?;
-
-        self.results = Some(Results {
-            pressure: nodes
-                .into_iter()
-                .map(|node| circuit.node_voltage(node).expect("solved junction node"))
-                .collect(),
-            reservoir_flow: reservoirs
-                .into_iter()
-                .map(|branch| {
-                    branch.map(|branch| {
-                        -circuit
-                            .branch_result(branch)
-                            .expect("solved pressure boundary")
-                            .current
-                    })
-                })
-                .collect(),
-            pipes: pipes
-                .into_iter()
-                .map(|branch| {
-                    let result = circuit.branch_result(branch).expect("solved pipe branch");
-                    PipeResult {
-                        pressure_drop: result.voltage,
-                        flow: result.current,
-                    }
-                })
-                .collect(),
-        });
+        self.results = Some(analysis::solve(self)?);
         Ok(())
     }
 
@@ -253,4 +295,40 @@ fn validate_resistance(value: f64) -> Result<(), FluidError> {
         return Ok(());
     }
     Err(FluidError::InvalidResistance)
+}
+
+/// Builds a quadratic Darcy–Weisbach loss with an imposed Darcy friction
+/// factor and terminal minor-loss coefficient. Length and diameter are in m,
+/// density is in kg/m³, and both loss coefficients are dimensionless.
+pub fn darcy_pipe_loss(
+    density: f64,
+    length: f64,
+    diameter: f64,
+    friction: f64,
+    minor_loss: f64,
+) -> Result<PipeLoss, FluidError> {
+    for (name, value) in [
+        ("density", density),
+        ("length", length),
+        ("diameter", diameter),
+    ] {
+        if !value.is_finite() || value <= 0.0 {
+            return Err(FluidError::InvalidProperty(name));
+        }
+    }
+    let area = std::f64::consts::PI * diameter * diameter / 4.0;
+    let quadratic = (friction * length / diameter + minor_loss) * density / (2.0 * area * area);
+    if !friction.is_finite()
+        || friction < 0.0
+        || !minor_loss.is_finite()
+        || minor_loss < 0.0
+        || !quadratic.is_finite()
+        || quadratic <= 0.0
+    {
+        return Err(FluidError::InvalidResistance);
+    }
+    Ok(PipeLoss {
+        linear: 0.0,
+        quadratic,
+    })
 }

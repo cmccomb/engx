@@ -1,10 +1,11 @@
 [package]
 name = "linkagex"
-description = "Planar four-bar linkage position analysis and sweeps"
+description = "Planar and spatial mechanism position analysis"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+nalgebra.workspace = true
 thiserror.workspace = true

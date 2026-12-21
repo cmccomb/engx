@@ -82,3 +82,73 @@ fn planar_trusses_match_with_explicit_supports_and_combined_nodal_loads(
     }
     Ok(())
 }
+
+#[test]
+fn space_truss_matches_trussx_with_a_spatial_load() -> Result<(), Box<dyn std::error::Error>> {
+    let coordinates = [
+        [0.0, 0.0, 0.0],
+        [2.0, 0.0, 0.0],
+        [0.0, 3.0, 0.0],
+        [0.5, 0.8, 4.0],
+    ];
+    let support = [
+        [true; 3],
+        [false, true, true],
+        [false, false, true],
+        [false; 3],
+    ];
+    let mut spatial = framex::Frame3::new();
+    let mut truss = trussx::Truss::new();
+    truss.set_gravity([0.0; 3])?;
+    let mut joints = Vec::new();
+    for ([x, y, z], [sx, sy, sz]) in coordinates.into_iter().zip(support) {
+        let a = spatial.add_joint([x, y, z])?;
+        spatial.set_support(a, [sx, sy, sz, false, false, false])?;
+        let b = truss.add_joint(trussx::point(x, y, z));
+        truss.set_support(b, [sx, sy, sz])?;
+        joints.push((a, b));
+    }
+
+    let mut members = Vec::new();
+    for i in 0..joints.len() {
+        for j in i + 1..joints.len() {
+            let (area, modulus) = (0.015, 200e9);
+            let a = spatial.add_bar(joints[i].0, joints[j].0, modulus, area)?;
+            let b = truss.add_member(joints[i].1, joints[j].1);
+            truss.set_member_properties(b, area, modulus)?;
+            members.push((a, b));
+        }
+    }
+    let (a, b) = joints[3];
+    spatial.set_load(a, [130.0, -900.0, 2_500.0, 0.0, 0.0, 0.0])?;
+    truss.set_load(b, trussx::force(130.0, -900.0, 2_500.0))?;
+    spatial.evaluate()?;
+    truss.evaluate()?;
+    for (a, b) in joints {
+        let u = truss.joint_displacement(b).unwrap();
+        let r = truss.joint_reaction(b).unwrap();
+        for (f, t) in spatial
+            .joint_displacement(a)
+            .unwrap()
+            .into_iter()
+            .zip([u.x, u.y, u.z])
+        {
+            near(f, t);
+        }
+        for (f, t) in spatial
+            .joint_reaction(a)
+            .unwrap()
+            .into_iter()
+            .zip([r.x, r.y, r.z])
+        {
+            near(f, t);
+        }
+    }
+    for (a, b) in members {
+        near(
+            spatial.member_axial_force(a).unwrap(),
+            truss.member_axial_force(b).unwrap(),
+        );
+    }
+    Ok(())
+}
