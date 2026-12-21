@@ -37,7 +37,7 @@ version = "0.1.0"
 dependencies = [
  "circuitx",
  "fluidx",
- "framex",
+ "framex 0.1.0",
  "linkagex",
  "trussx",
 ]
@@ -71,6 +71,16 @@ checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 [[package]]
 name = "framex"
 version = "0.1.0"
+dependencies = [
+ "nalgebra",
+ "thiserror",
+]
+
+[[package]]
+name = "framex"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e0b866d6897de49e64864c340582fce10c524b9b6bd8c5630ced18dfefcca9d3"
 dependencies = [
  "nalgebra",
  "thiserror",
@@ -483,10 +493,11 @@ dependencies = [
 
 [[package]]
 name = "trussx"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38b8ceba1fd08c658b225e6ff24e61bc9b52d22b810e225d18e4072a64928eb3"
+checksum = "0a91f54dc6c19ba49ef4a1dd3c68079d8286457eb8b126fac20f87c7fe4b0e7d"
 dependencies = [
+ "framex 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "nalgebra",
  "petgraph",
  "serde",

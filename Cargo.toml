@@ -10,7 +10,7 @@ documentation = "https://docs.rs/engx"
 
 [dependencies]
 framex = { version = "0.1.0", path = "crates/framex" }
-trussx = "0.3.0"
+trussx = "0.3.1"
 circuitx = { version = "0.1.0", path = "crates/circuitx" }
 linkagex = { version = "0.1.0", path = "crates/linkagex" }
 fluidx = { version = "0.1.0", path = "crates/fluidx" }
