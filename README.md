@@ -1,15 +1,17 @@
 # engx
 
-Rust libraries for engineering analysis. Depend on a solver crate directly or
-use `engx` to import multiple solvers from one dependency.
+`engx` is an umbrella crate for engineering analysis in Rust. It re-exports
+`trussx`, `framex`, `circuitx`, `linkagex`, and `fluidx` under their original
+names. You can also depend on any solver individually.
+[Umbrella crate on crates.io](https://crates.io/crates/engx) · [API documentation](https://docs.rs/engx)
 
-| Crate | Analysis |
-| --- | --- |
-| [framex](https://crates.io/crates/framex) | Linear 2D and 3D frames, trusses, and mixed beam–bar models |
-| [trussx](https://crates.io/crates/trussx) | 3D pin-jointed truss analysis and design |
-| [circuitx](https://crates.io/crates/circuitx) | Linear DC and AC networks with RLC branches and controlled sources |
-| [linkagex](https://crates.io/crates/linkagex) | Planar and spatial multi-loop linkage closure and four-bar sweeps |
-| [fluidx](https://crates.io/crates/fluidx) | Steady incompressible pipe networks with elevation, pumps, and nonlinear losses |
+| Crate | Analysis | Source |
+| --- | --- | --- |
+| [trussx](https://crates.io/crates/trussx) | 3D pin-jointed truss analysis and design | [cmccomb/trussx](https://github.com/cmccomb/trussx) |
+| [framex](https://crates.io/crates/framex) | Linear 2D and 3D frames, trusses, and mixed beam–bar models | [crates/framex](https://github.com/cmccomb/engx/tree/main/crates/framex) |
+| [circuitx](https://crates.io/crates/circuitx) | Linear DC and AC networks with RLC branches and controlled sources | [crates/circuitx](https://github.com/cmccomb/engx/tree/main/crates/circuitx) |
+| [linkagex](https://crates.io/crates/linkagex) | Planar and spatial multi-loop linkage closure and four-bar sweeps | [crates/linkagex](https://github.com/cmccomb/engx/tree/main/crates/linkagex) |
+| [fluidx](https://crates.io/crates/fluidx) | Steady incompressible pipe networks with elevation, pumps, and nonlinear losses | [crates/fluidx](https://github.com/cmccomb/engx/tree/main/crates/fluidx) |
 
 ## Usage
 
@@ -52,3 +54,13 @@ supplies geometry, restraints, material stiffness, and nodal loads including
 self-weight. It retains its own mass, stress, buckling, and design
 calculations. The parity suites compare both planar and spatial trusses
 against published trussx 0.3.0.
+
+
+## Workspace tests
+
+The workspace requires Rust 1.87 or newer. Run the solver tests and umbrella
+examples from the checkout.
+
+```sh
+cargo test --workspace --locked
+```
