@@ -49,7 +49,8 @@ loads including self-weight and computes mass, stresses, and design checks.
 
 ## Examples
 
-Run these from the workspace checkout.
+Run these from the workspace checkout or the unpacked crates.io package.
+The package includes the Rust source and walkthrough for each example.
 
 | Walkthrough | Solver handoff | Rust source |
 | --- | --- | --- |
