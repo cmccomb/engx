@@ -1,0 +1,71 @@
+//! Transfer a moving trolley load from a linkage to a deck and its supporting truss.
+
+use engx::{framex, linkagex, trussx};
+use std::error::Error;
+
+const SPAN: f64 = 4.0;
+const TROLLEY_LOAD: f64 = 800.0;
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let linkage = linkagex::FourBar::new(3.0, 0.5, 3.0, 0.5)?;
+
+    let mut truss = trussx::Truss::new();
+    let left_base = truss.add_pinned_joint(trussx::point(0.75, -2.0, 0.0));
+    let right_base = truss.add_roller_joint(trussx::point(SPAN - 0.75, -2.0, 0.0), trussx::Axis::Y);
+    let left_mount = truss.add_joint(trussx::point(0.0, 0.0, 0.0));
+    let right_mount = truss.add_joint(trussx::point(SPAN, 0.0, 0.0));
+    for (a, b) in [
+        (left_base, right_base),
+        (left_base, left_mount),
+        (right_base, right_mount),
+        (left_mount, right_mount),
+        (left_mount, right_base),
+    ] {
+        truss.add_default_member(a, b)?;
+    }
+    truss.add_out_of_plane_support(trussx::Axis::Z);
+    let truss_weight = truss.mass().expect("all bars have density") * -truss.gravity()[1];
+
+    println!("Crank (deg)  Trolley x (m)  Deck left (N)  Deck right (N)  Truss deflection (mm)");
+    for angle in [30.0_f64, 60.0, 90.0, 120.0, 150.0] {
+        // The rocker moves the trolley horizontally. The trolley carries the
+        // vertical load directly on the deck.
+        let pose = linkage.solve(angle.to_radians(), linkagex::Assembly::Left)?;
+        let x = pose.rocker_tip[0];
+        let [left, right] = deck_reactions(x)?;
+
+        // The deck sees upward reactions. Its mounts load the truss downward.
+        truss.set_load(left_mount, trussx::force(0.0, -left, 0.0))?;
+        truss.set_load(right_mount, trussx::force(0.0, -right, 0.0))?;
+        truss.evaluate()?;
+
+        let base_reaction = truss.joint_reaction(left_base).expect("solved base").y
+            + truss.joint_reaction(right_base).expect("solved base").y;
+        assert!((base_reaction - TROLLEY_LOAD - truss_weight).abs() < 1e-8);
+        let deflection_mm = 1_000.0 * truss.deflection().expect("solved truss");
+        println!("{angle:11.0}  {x:13.3}  {left:13.1}  {right:14.1}  {deflection_mm:21.4}");
+    }
+    Ok(())
+}
+
+fn deck_reactions(x: f64) -> Result<[f64; 2], framex::FrameError> {
+    let mut deck = framex::Frame::new();
+    let left = deck.add_pinned_joint(framex::point(0.0, 0.0))?;
+    let right = deck.add_roller_joint(framex::point(SPAN, 0.0), framex::Axis::Y)?;
+    let trolley = deck.add_joint(framex::point(x, 0.0))?;
+    let section = framex::BeamProperties {
+        elastic_modulus: 200e9,
+        area: 0.01,
+        inertia: 8e-6,
+    };
+    deck.add_member(left, trolley, section)?;
+    deck.add_member(trolley, right, section)?;
+    deck.set_load(trolley, framex::load(0.0, -TROLLEY_LOAD, 0.0))?;
+    deck.evaluate()?;
+
+    let left = deck.joint_reaction(left).expect("solved deck")[1];
+    let right = deck.joint_reaction(right).expect("solved deck")[1];
+    assert!((left + right - TROLLEY_LOAD).abs() < 1e-8);
+    assert!((right * SPAN - TROLLEY_LOAD * x).abs() < 1e-8);
+    Ok([left, right])
+}
