@@ -11,10 +11,10 @@ documentation = "https://docs.rs/engx"
 
 [dependencies]
 framex = "0.1.1"
-trussx = "0.3.1"
+trussx = "0.3.2"
 circuitx = "0.1.1"
 linkagex = "0.1.1"
-fluidx = "0.1.0"
+fluidx = "0.1.1"
 
 [workspace]
 members = ["crates/framex", "crates/circuitx", "crates/linkagex", "crates/fluidx"]
