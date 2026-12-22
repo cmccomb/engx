@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1 — 2026-12-22
+
+- Give each crate the same README layout with a runnable quick start,
+  capabilities, examples, and API links.
+- Ship two cross-crate examples with `engx`. The linkage-loaded deck passes
+  loads from `linkagex` through `framex` to `trussx`. The motor-driven pump
+  balances `circuitx` motor torque against the `fluidx` hydraulic load.
+- Resolve dependencies between crates through crates.io.
+
 ## 0.1.0
 
 - `framex` provides linear static analysis of two- and three-dimensional
