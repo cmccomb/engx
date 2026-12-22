@@ -10,18 +10,18 @@ repository.workspace = true
 documentation = "https://docs.rs/engx"
 
 [dependencies]
-framex = { version = "0.1.0", path = "crates/framex" }
-trussx = "0.3.1"
-circuitx = { version = "0.1.0", path = "crates/circuitx" }
-linkagex = { version = "0.1.0", path = "crates/linkagex" }
-fluidx = { version = "0.1.0", path = "crates/fluidx" }
+framex = "0.1.1"
+trussx = "0.3.2"
+circuitx = "0.1.1"
+linkagex = "0.1.1"
+fluidx = "0.1.1"
 
 [workspace]
 members = ["crates/framex", "crates/circuitx", "crates/linkagex", "crates/fluidx"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.87"
 license = "MIT"
