@@ -55,6 +55,7 @@ Run these from the workspace checkout.
 | --- | --- | --- |
 | [Linkage-loaded deck](https://github.com/cmccomb/engx/blob/main/examples/linkage_loaded_deck.md) | Follow a moving load from a linkage to a beam deck to its supporting truss. | [linkage_loaded_deck.rs](https://github.com/cmccomb/engx/blob/main/examples/linkage_loaded_deck.rs) |
 | [Motor-driven pump](https://github.com/cmccomb/engx/blob/main/examples/motor_driven_pump.md) | Find the shaft speed where circuit-derived motor torque balances the hydraulic load. | [motor_driven_pump.rs](https://github.com/cmccomb/engx/blob/main/examples/motor_driven_pump.rs) |
+| [Resistive flow heater](https://github.com/cmccomb/engx/blob/main/examples/resistive_flow_heater.md) | Use circuit power and pipe-network flows to calculate heated and mixed outlet temperatures. | [resistive_flow_heater.rs](https://github.com/cmccomb/engx/blob/main/examples/resistive_flow_heater.rs) |
 
 The walkthroughs include ASCII diagrams, solver inputs and outputs, worked
 calculations, and a guide to the printed results.
@@ -62,6 +63,7 @@ calculations, and a guide to the printed results.
 ```sh
 cargo run --locked --example linkage_loaded_deck
 cargo run --locked --example motor_driven_pump
+cargo run --locked --example resistive_flow_heater
 ```
 
 ## Reference
