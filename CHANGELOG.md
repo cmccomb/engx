@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 — 2026-12-22
+
+- Add the resistive flow heater, which combines circuitx heater power,
+  fluidx branch flows, and a steady energy balance for heated and mixed
+  outlet temperatures.
+- Bundle worked ASCII walkthroughs alongside all three runnable examples.
+
 ## 0.1.1 — 2026-12-22
 
 - Give each crate the same README layout with a runnable quick start,
