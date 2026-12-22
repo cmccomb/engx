@@ -10,10 +10,10 @@ repository.workspace = true
 documentation = "https://docs.rs/engx"
 
 [dependencies]
-framex = "0.1.0"
+framex = "0.1.1"
 trussx = "0.3.1"
-circuitx = "0.1.0"
-linkagex = "0.1.0"
+circuitx = "0.1.1"
+linkagex = "0.1.1"
 fluidx = "0.1.0"
 
 [workspace]

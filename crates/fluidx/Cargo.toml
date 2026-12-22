@@ -10,5 +10,5 @@ repository.workspace = true
 documentation = "https://docs.rs/fluidx"
 
 [dependencies]
-circuitx = "0.1.0"
+circuitx = "0.1.1"
 thiserror.workspace = true
