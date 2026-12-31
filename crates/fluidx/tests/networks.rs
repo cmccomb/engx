@@ -1,4 +1,4 @@
-use fluidx::{laminar_pipe_resistance, FluidError, PipeNetwork};
+use fluidx::{laminar_pipe_resistance, FluidError, PipeLoss, PipeNetwork};
 
 fn near(actual: f64, expected: f64) {
     assert!(
@@ -44,7 +44,6 @@ fn laminar_flow_obeys_diameter_to_the_fourth_scaling() -> Result<(), FluidError>
 
 #[test]
 fn loop_balances_pump_head_elevation_and_mixed_losses() -> Result<(), FluidError> {
-    use fluidx::PipeLoss;
     let mut network = PipeNetwork::new();
     network.set_hydrostatics(1_000.0, 10.0)?;
     let inlet = network.add_junction();
@@ -107,5 +106,91 @@ fn small_pressure_drop_is_resolved_on_a_large_common_datum() -> Result<(), Fluid
     let result = network.pipe_result(pipe).unwrap();
     near(result.flow, 1e-7);
     near(result.pressure_drop, 5e-7);
+    Ok(())
+}
+
+#[test]
+fn low_flow_is_balanced_alongside_a_high_flow_branch() -> Result<(), FluidError> {
+    let resistance = 1e9;
+    for injection in [1e-9, -1e-12, 1e-18] {
+        for shared_outlet in [false, true] {
+            let mut network = PipeNetwork::new();
+            let inlet = network.add_junction();
+            let outlet = network.add_junction();
+            let low_flow = network.add_pipe(inlet, outlet, resistance)?;
+            network.set_pressure(outlet, Some(0.0))?;
+            network.set_injection(inlet, injection)?;
+
+            let high_inlet = network.add_junction();
+            let high_outlet = if shared_outlet {
+                outlet
+            } else {
+                network.add_junction()
+            };
+            let high_flow = network.add_pipe(high_inlet, high_outlet, 1e4)?;
+            network.set_pressure(high_inlet, Some(1e6))?;
+            network.set_pressure(high_outlet, Some(0.0))?;
+
+            network.evaluate()?;
+            let actual = network.pipe_result(low_flow).unwrap().flow;
+            assert!(
+                (actual - injection).abs() <= 1e-10 * injection.abs(),
+                "expected {injection} m³/s, got {actual} m³/s (shared outlet: {shared_outlet})"
+            );
+            near(
+                network.junction_pressure(inlet).unwrap() / (resistance * injection),
+                1.0,
+            );
+            near(network.pipe_result(high_flow).unwrap().flow, 100.0);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn low_flow_iteration_continues_after_high_flow_is_balanced() -> Result<(), FluidError> {
+    let mut network = PipeNetwork::new();
+    let outlet = network.add_junction();
+    let high_inlet = network.add_junction();
+    let low_inlet = network.add_junction();
+    network.set_pressure(outlet, Some(0.0))?;
+    // The linear branch leaves a roundoff residual larger than the low flow.
+    network.add_pipe(high_inlet, outlet, 3.0)?;
+    network.set_injection(high_inlet, 102.4)?;
+    // The mixed loss requires several updates to reach the 2 Pa solution.
+    let low_flow = network.add_loss_pipe(
+        low_inlet,
+        outlet,
+        PipeLoss {
+            linear: 1e16,
+            quadratic: 1e32,
+        },
+    )?;
+    network.set_injection(low_inlet, 1e-16)?;
+
+    network.evaluate()?;
+    near(network.pipe_result(low_flow).unwrap().flow / 1e-16, 1.0);
+    near(network.junction_pressure(low_inlet).unwrap(), 2.0);
+    Ok(())
+}
+
+#[test]
+fn dead_end_with_pressure_rise_balances_to_pressure_precision() -> Result<(), FluidError> {
+    let mut network = PipeNetwork::new();
+    let outlet = network.add_junction();
+    let source = network.add_junction();
+    let dead_end = network.add_junction();
+    let resistance = 1e4;
+    network.set_pressure(outlet, Some(0.0))?;
+    network.set_injection(source, 100.0)?;
+    network.add_pipe(source, outlet, resistance)?;
+    let pipe = network.add_pipe(source, dead_end, resistance)?;
+    network.set_pressure_rise(pipe, 0.1)?;
+
+    network.evaluate()?;
+    let result = network.pipe_result(pipe).unwrap();
+    let pressure_precision = f64::EPSILON * 1e6;
+    assert!((result.pressure_drop + 0.1).abs() <= pressure_precision);
+    assert!(result.flow.abs() <= pressure_precision / resistance);
     Ok(())
 }

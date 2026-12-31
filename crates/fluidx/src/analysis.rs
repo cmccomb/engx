@@ -33,7 +33,7 @@ pub(super) fn solve(network: &PipeNetwork) -> Result<Results, FluidError> {
     let mut potential: Vec<_> = fixed.iter().map(|value| value.unwrap_or(0.0)).collect();
     for _ in 0..100 {
         let state = state(network, &potential, &fixed)?;
-        if state.max_residual <= 1e-10 * state.scale {
+        if state.max_unbalanced_residual == 0.0 {
             let pressure: Vec<_> = (0..n)
                 .map(|i| {
                     network.junctions[i]
@@ -81,7 +81,7 @@ pub(super) fn solve(network: &PipeNetwork) -> Result<Results, FluidError> {
                 .map(|(&value, &change)| value + step * change)
                 .collect();
             match self::state(network, &candidate, &fixed) {
-                Ok(next) if next.max_residual < state.max_residual => {
+                Ok(next) if next.max_unbalanced_residual < state.max_unbalanced_residual => {
                     potential = candidate;
                     accepted = true;
                     break;
@@ -130,8 +130,7 @@ struct State {
     flows: Vec<f64>,
     slopes: Vec<f64>,
     residual: Vec<f64>,
-    max_residual: f64,
-    scale: f64,
+    max_unbalanced_residual: f64,
 }
 
 fn state(
@@ -144,13 +143,23 @@ fn state(
         .iter()
         .map(|junction| -junction.injection)
         .collect();
-    let mut scale = residual
-        .iter()
-        .fold(0.0_f64, |max, value| max.max(value.abs()));
+    let mut flow_scales: Vec<_> = residual.iter().map(|value| value.abs()).collect();
+    let mut within_pressure_roundoff: Vec<_> = residual.iter().map(|&value| value == 0.0).collect();
     let mut flows = Vec::with_capacity(network.pipes.len());
     let mut slopes = Vec::with_capacity(network.pipes.len());
     for pipe in &network.pipes {
-        let driving = potential[pipe.start.0] - potential[pipe.end.0] + pipe.pressure_rise;
+        let (start, end) = (pipe.start.0, pipe.end.0);
+        let driving = potential[start] - potential[end] + pipe.pressure_rise;
+        // An unforced junction can be effectively static if every incident
+        // driving drop is within the precision of its pressure terms.
+        let pressure_scale = potential[start]
+            .abs()
+            .max(potential[end].abs())
+            .max(pipe.pressure_rise.abs());
+        if driving.abs() > f64::EPSILON * pressure_scale {
+            within_pressure_roundoff[start] = false;
+            within_pressure_roundoff[end] = false;
+        }
         let flow = flow_for_drop(pipe, driving);
         // A positive tangent floor on purely quadratic links gives a finite
         // Newton step at zero flow. The residual still uses the exact law.
@@ -163,26 +172,30 @@ fn state(
         if !flow.is_finite() || !slope.is_finite() || slope <= 0.0 {
             return Err(FluidError::NumericalRange);
         }
-        residual[pipe.start.0] += flow;
-        residual[pipe.end.0] -= flow;
+        residual[start] += flow;
+        residual[end] -= flow;
+        flow_scales[start] = flow_scales[start].max(flow.abs());
+        flow_scales[end] = flow_scales[end].max(flow.abs());
         flows.push(flow);
         slopes.push(slope);
-        scale = scale.max(flow.abs());
     }
     if residual.iter().any(|value| !value.is_finite()) {
         return Err(FluidError::NumericalRange);
     }
-    let max_residual = residual
-        .iter()
-        .zip(fixed)
-        .filter(|(_, fixed)| fixed.is_none())
-        .fold(0.0_f64, |max, (value, _)| max.max(value.abs()));
+    // Use junction-local flow scales for continuity. Once a residual meets
+    // its tolerance, it should not obscure progress at another junction.
+    let max_unbalanced_residual = (0..residual.len())
+        .filter(|&junction| fixed[junction].is_none() && !within_pressure_roundoff[junction])
+        .filter_map(|junction| {
+            let magnitude = residual[junction].abs();
+            (magnitude > 1e-10 * flow_scales[junction]).then_some(magnitude)
+        })
+        .fold(0.0_f64, f64::max);
     Ok(State {
         flows,
         slopes,
         residual,
-        max_residual,
-        scale,
+        max_unbalanced_residual,
     })
 }
 
