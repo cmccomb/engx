@@ -17,3 +17,8 @@ jobs:
         run: rustup toolchain install 1.87.0 --profile minimal
       - name: Test the workspace
         run: cargo +1.87.0 test --workspace --locked
+      - name: Run the EngX examples
+        run: |
+          cargo +1.87.0 run --locked --example linkage_loaded_deck
+          cargo +1.87.0 run --locked --example motor_driven_pump
+          cargo +1.87.0 run --locked --example resistive_flow_heater
