@@ -26,14 +26,6 @@ checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
 [[package]]
 name = "circuitx"
 version = "0.1.1"
-dependencies = [
- "nalgebra",
- "thiserror",
-]
-
-[[package]]
-name = "circuitx"
-version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca890a87b9baaf92abe953bb50052c32f7626441e8e9085412ad8bb473a7be03"
 dependencies = [
@@ -45,10 +37,10 @@ dependencies = [
 name = "engx"
 version = "0.1.2"
 dependencies = [
- "circuitx 0.1.1 (registry+https://github.com/rust-lang/crates.io-index)",
- "fluidx 0.1.1 (registry+https://github.com/rust-lang/crates.io-index)",
- "framex 0.1.1 (registry+https://github.com/rust-lang/crates.io-index)",
- "linkagex 0.1.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "circuitx",
+ "fluidx",
+ "framex",
+ "linkagex",
  "trussx",
 ]
 
@@ -67,18 +59,10 @@ checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
 [[package]]
 name = "fluidx"
 version = "0.1.1"
-dependencies = [
- "circuitx 0.1.1 (registry+https://github.com/rust-lang/crates.io-index)",
- "thiserror",
-]
-
-[[package]]
-name = "fluidx"
-version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0cf72a754ca2ac382997e75e14dba4c7ef32999ae112f0e1b6d360d1ec096a1"
 dependencies = [
- "circuitx 0.1.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "circuitx",
  "thiserror",
 ]
 
@@ -87,14 +71,6 @@ name = "foldhash"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
-
-[[package]]
-name = "framex"
-version = "0.1.1"
-dependencies = [
- "nalgebra",
- "thiserror",
-]
 
 [[package]]
 name = "framex"
@@ -244,14 +220,6 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
-
-[[package]]
-name = "linkagex"
-version = "0.1.1"
-dependencies = [
- "nalgebra",
- "thiserror",
-]
 
 [[package]]
 name = "linkagex"
@@ -527,7 +495,7 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cecdf7da3c0d5500135f81ff548e7c73f2081ea1028bb5a5e6a066ea0fc28dac"
 dependencies = [
- "framex 0.1.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "framex",
  "nalgebra",
  "petgraph",
  "serde",

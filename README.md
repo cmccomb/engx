@@ -39,17 +39,17 @@ fn main() -> Result<(), engx::framex::FrameError> {
 | Crate | Analysis | Source |
 | --- | --- | --- |
 | [trussx](https://crates.io/crates/trussx) | 3D pin-jointed truss analysis and design | [cmccomb/trussx](https://github.com/cmccomb/trussx) |
-| [framex](https://crates.io/crates/framex) | Linear 2D and 3D frames, trusses, and mixed beam–bar models | [crates/framex](https://github.com/cmccomb/engx/tree/main/crates/framex) |
-| [circuitx](https://crates.io/crates/circuitx) | Linear DC and AC networks with RLC branches and controlled sources | [crates/circuitx](https://github.com/cmccomb/engx/tree/main/crates/circuitx) |
-| [linkagex](https://crates.io/crates/linkagex) | Planar and spatial multi-loop linkage closure and four-bar sweeps | [crates/linkagex](https://github.com/cmccomb/engx/tree/main/crates/linkagex) |
-| [fluidx](https://crates.io/crates/fluidx) | Steady incompressible pipe networks with elevation, pumps, and nonlinear losses | [crates/fluidx](https://github.com/cmccomb/engx/tree/main/crates/fluidx) |
+| [framex](https://crates.io/crates/framex) | Linear 2D and 3D frames, trusses, and mixed beam–bar models | [cmccomb/framex](https://github.com/cmccomb/framex) |
+| [circuitx](https://crates.io/crates/circuitx) | Linear DC and AC networks with RLC branches and controlled sources | [cmccomb/circuitx](https://github.com/cmccomb/circuitx) |
+| [linkagex](https://crates.io/crates/linkagex) | Planar and spatial multi-loop linkage closure and four-bar sweeps | [cmccomb/linkagex](https://github.com/cmccomb/linkagex) |
+| [fluidx](https://crates.io/crates/fluidx) | Steady incompressible pipe networks with elevation, pumps, and nonlinear losses | [cmccomb/fluidx](https://github.com/cmccomb/fluidx) |
 
 `trussx` uses the `framex` spatial bar solver internally. It assembles nodal
 loads including self-weight and computes mass, stresses, and design checks.
 
 ## Examples
 
-Run these from the workspace checkout or the unpacked crates.io package.
+Run these from the repository checkout or the unpacked crates.io package.
 The package includes the Rust source and walkthrough for each example.
 
 | Walkthrough | Solver handoff | Rust source |
@@ -72,7 +72,7 @@ cargo run --locked --example resistive_flow_heater
 - [API documentation](https://docs.rs/engx)
 - [Changelog](https://github.com/cmccomb/engx/blob/main/CHANGELOG.md)
 
-Run the workspace tests with `cargo test --workspace --locked`.
+Run the umbrella tests with `cargo test --locked`.
 
 ## License
 

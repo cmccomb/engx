@@ -6,8 +6,8 @@ permissions:
   contents: read
 
 jobs:
-  workspace-tests:
-    name: Workspace tests (Rust 1.87.0)
+  umbrella-tests:
+    name: Umbrella tests (Rust 1.87.0)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -15,8 +15,8 @@ jobs:
           persist-credentials: false
       - name: Install Rust 1.87.0
         run: rustup toolchain install 1.87.0 --profile minimal
-      - name: Test the workspace
-        run: cargo +1.87.0 test --workspace --locked
+      - name: Test the umbrella crate
+        run: cargo +1.87.0 test --locked
       - name: Run the EngX examples
         run: |
           cargo +1.87.0 run --locked --example linkage_loaded_deck
