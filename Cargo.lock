@@ -41,6 +41,8 @@ dependencies = [
  "fluidx",
  "framex",
  "linkagex",
+ "structural-shapes",
+ "thermalx",
  "trussx",
 ]
 
@@ -293,6 +295,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "num"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35bd024e8b2ff75562e5f34e7f4905839deb4b22955ef5e73d2fea1b9813cb23"
+dependencies = [
+ "num-bigint",
+ "num-complex",
+ "num-integer",
+ "num-iter",
+ "num-rational",
+ "num-traits",
+]
+
+[[package]]
 name = "num-bigint"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -317,6 +333,16 @@ version = "0.1.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b"
 dependencies = [
+ "num-traits",
+]
+
+[[package]]
+name = "num-iter"
+version = "0.1.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c92800bd69a1eac91786bcfe9da64a897eb72911b8dc3095decbd07429e8048b"
+dependencies = [
+ "num-integer",
  "num-traits",
 ]
 
@@ -448,6 +474,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "structural-shapes"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e09fdc5c428e94487c513c4af6e3ffb51ab6cf0f7edfea59c676ae2e5c9902b7"
+dependencies = [
+ "num",
+ "typenum",
+ "uom",
+]
+
+[[package]]
 name = "syn"
 version = "2.0.119"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -467,6 +504,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "thermalx"
+version = "0.1.0"
+source = "git+https://github.com/cmccomb/thermalx?rev=fb2c8a85d0d7488639644d08645aa98176b26402#fb2c8a85d0d7488639644d08645aa98176b26402"
+dependencies = [
+ "nalgebra",
+ "thiserror",
 ]
 
 [[package]]
@@ -514,6 +560,16 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "uom"
+version = "0.34.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e8f50eddd69f656ee545f7663ea5fefb7c789bc1a0d11124e049715f563a16a4"
+dependencies = [
+ "num-traits",
+ "typenum",
+]
 
 [[package]]
 name = "wide"

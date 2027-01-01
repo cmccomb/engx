@@ -16,3 +16,5 @@ trussx = "0.3.2"
 circuitx = "0.1.1"
 linkagex = "0.1.1"
 fluidx = "0.1.1"
+structural-shapes = { version = "0.3.0", features = ["aisc"] }
+thermalx = { version = "0.1.0", git = "https://github.com/cmccomb/thermalx", rev = "fb2c8a85d0d7488639644d08645aa98176b26402" }
