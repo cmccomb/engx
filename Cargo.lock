@@ -509,7 +509,8 @@ dependencies = [
 [[package]]
 name = "thermalx"
 version = "0.1.0"
-source = "git+https://github.com/cmccomb/thermalx?rev=fb2c8a85d0d7488639644d08645aa98176b26402#fb2c8a85d0d7488639644d08645aa98176b26402"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5ba8fd9b3e315846953fc99e58edfcc9f73af537b0fb1112237142f1dcd9af5"
 dependencies = [
  "nalgebra",
  "thiserror",
