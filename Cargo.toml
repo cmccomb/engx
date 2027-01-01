@@ -16,3 +16,5 @@ trussx = "0.3.2"
 circuitx = "0.1.1"
 linkagex = "0.1.1"
 fluidx = "0.1.1"
+structural-shapes = { version = "0.3.0", features = ["aisc"] }
+thermalx = "0.1.0"

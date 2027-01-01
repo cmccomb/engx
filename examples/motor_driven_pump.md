@@ -1,5 +1,7 @@
 # Motor-driven pump
 
+## Problem
+
 A 24 V DC motor and a positive-displacement pump share one shaft. The
 running speed depends on the supply voltage and the hydraulic load. Motor current depends
 on speed through back EMF. Pump flow depends on speed, and the return
@@ -9,6 +11,31 @@ steady speed where the motor torque equals the torque required by the pump.
 At each trial speed, `circuitx` solves the electrical network and
 `fluidx` solves the hydraulic network. A scalar bisection search uses
 their results to pick the next speed.
+
+## Run
+
+```sh
+cargo run --locked --example motor_driven_pump
+```
+
+[Runnable Rust source](motor_driven_pump.rs)
+
+## Inputs and units
+
+| Input | Value |
+| --- | --- |
+| Supply voltage, lead resistance, winding resistance | 24 V, 0.2 Ω, 0.8 Ω |
+| Motor back-EMF and torque constant | 0.08 V·s/rad and 0.08 N·m/A |
+| Pump displacement | 2e-6 m³/rad |
+| Return network | Linear and quadratic resistance branches to a 0 Pa gauge tank |
+
+## Expected results
+
+The shaft settles near 248.05 rad/s, with 4.16 A of motor current and
+166.2 kPa discharge pressure. The worked calculation below shows
+the torque and power checks.
+
+## How it works
 
 ```text
                                 I (A)                  motor torque
@@ -21,13 +48,7 @@ trial speed ----> back EMF ----> circuitx ------------> T_motor ----+
                                           torque residual --> next trial
 ```
 
-Run from the workspace checkout. [Rust source](motor_driven_pump.rs)
-
-```sh
-cargo run --locked --example motor_driven_pump
-```
-
-## 1. Build the motor circuit
+### 1. Build the motor circuit
 
 The circuit models an ideal 24 V supply, 0.2 Ω of wiring resistance, and
 0.8 Ω of winding resistance in series. An ideal voltage source at the
@@ -65,7 +86,7 @@ For example, at 150 rad/s the back EMF is 12 V. The remaining 12 V falls
 across 1 Ω, giving 12 A and 0.96 N·m of motor torque. The circuit solver
 produces that current. The voltage balance gives a separate hand check.
 
-## 2. Build the return pipe network
+### 2. Build the return pipe network
 
 The pump is modeled as an ideal flow source with displacement
 `D = 2.0e-6 m³/rad`. At speed `w` it injects `Q = D * w` at the
@@ -108,7 +129,7 @@ At 150 rad/s the pump injects 0.0003 m³/s, or 18 L/min. The solver finds
 and the restrictor takes 12 L/min. This check uses the same trial point as
 the motor calculation above.
 
-## 3. Convert pressure to shaft torque
+### 3. Convert pressure to shaft torque
 
 An ideal pump transfers the mechanical power at its shaft to the fluid.
 The motor and pump turn at the same speed.
@@ -127,7 +148,7 @@ limit. At the 150 rad/s trial, 80 kPa requires 0.16 N·m. Compare that
 with the motor's 0.96 N·m. The residual is positive by 0.80 N·m, so the
 trial speed is too low for steady operation.
 
-## 4. Match the torques with bisection
+### 4. Match the torques with bisection
 
 The code stores both solutions in an `OperatingPoint`.
 `torque_balance()` returns `k * I - D * p`, in N·m. This residual
@@ -154,7 +175,7 @@ negative residual lowers the upper speed bound. Forty halvings give a
 final interval of about `3e-10 rad/s` for the 300 rad/s starting bracket.
 The program solves both networks again at the midpoint of that interval.
 
-## 5. Read the result and close the power balance
+### 5. Read the result and close the power balance
 
 ```text
 Shaft speed               2369 rpm
@@ -185,7 +206,7 @@ The program checks the balance with the full-precision values before
 rounding the numbers for display. The hydraulic power reported here
 is the pump's output and is dissipated in the two return branches.
 
-## Model boundaries and variations
+### Model boundaries and variations
 
 This is a steady operating-point calculation with a constant motor
 coefficient, an ideal fixed-displacement pump, and incompressible flow.
@@ -203,3 +224,9 @@ independent steady solve of the electric circuit and hydraulic network.
 - Change `PUMP_DISPLACEMENT` to see it affect both flow at a given speed
   and shaft torque at a given pressure. Keep the solver handoff in SI
   units and convert only for display.
+
+## Combine with EngX
+
+Use the operating flow and motor winding loss as inputs to a thermal
+network. The [resistive flow heater](resistive_flow_heater.md) shows
+how to hand circuit watts and fluid flow rates to `thermalx`.

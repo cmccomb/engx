@@ -1,20 +1,22 @@
 //! Follow a trolley load from a four-bar pose through a beam deck to its supporting truss.
 //!
-//! Each crank angle gives a separate static load case. The linkage supplies the load
-//! position. The deck supplies the two forces applied to the truss. The truss includes
-//! its own weight and reports the maximum displacement of its joints.
-//!
-//! ```text
-//! crank angle --> trolley x --> deck reactions --> truss mount loads
-//! ```
+//! Each crank angle gives a static load case. A catalog section sets the deck
+//! stiffness. Deck reactions load a truss that includes its own weight.
 //!
 //! [Worked walkthrough and ASCII diagrams](https://github.com/cmccomb/engx/blob/main/examples/linkage_loaded_deck.md)
 
-use engx::{framex, linkagex, trussx};
+use engx::{framex, linkagex, structural_shapes, trussx};
 use std::error::Error;
 
 const SPAN: f64 = 4.0;
 const TROLLEY_LOAD: f64 = 800.0;
+const STEEL_MODULUS: f64 = 200e9;
+const DECK_SECTION: structural_shapes::AiscSection = structural_shapes::AiscSection::W8X10;
+
+struct DeckResponse {
+    reactions: [f64; 2],
+    trolley_drop: f64,
+}
 
 fn main() -> Result<(), Box<dyn Error>> {
     // Ground and coupler are both 3 m. Crank and rocker are both 0.5 m.
@@ -41,14 +43,22 @@ fn main() -> Result<(), Box<dyn Error>> {
     // as a separate check on the sum of the two base reactions.
     let truss_weight = truss.mass().expect("all bars have density") * -truss.gravity()[1];
 
-    println!("Crank (deg)  Trolley x (m)  Deck left (N)  Deck right (N)  Truss deflection (mm)");
+    let section = framex::BeamProperties {
+        elastic_modulus: STEEL_MODULUS,
+        area: DECK_SECTION.area().value,
+        // Catalog Ix is the horizontal centroidal axis of the upright beam.
+        inertia: DECK_SECTION.moi_x().value,
+    };
+    println!("Deck section: {DECK_SECTION}");
+    println!("Crank (deg)  Trolley x (m)  Deck left (N)  Deck right (N)  Trolley drop (mm)  Truss deflection (mm)");
     for angle in [30.0_f64, 60.0, 90.0, 120.0, 150.0] {
         // The Left branch gives the parallelogram for these five angles.
         // The trolley guide takes the rocker's x coordinate and carries the
         // vertical load directly on the deck.
         let pose = linkage.solve(angle.to_radians(), linkagex::Assembly::Left)?;
         let x = pose.rocker_tip[0];
-        let [left, right] = deck_reactions(x)?;
+        let deck = solve_deck(x, section)?;
+        let [left, right] = deck.reactions;
 
         // The deck sees upward reactions. Its mounts load the truss downward.
         truss.set_load(left_mount, trussx::force(0.0, -left, 0.0))?;
@@ -60,12 +70,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         assert!((base_reaction - TROLLEY_LOAD - truss_weight).abs() < 1e-8);
         // deflection() gives the largest displacement magnitude among truss joints.
         let deflection_mm = 1_000.0 * truss.deflection().expect("solved truss");
-        println!("{angle:11.0}  {x:13.3}  {left:13.1}  {right:14.1}  {deflection_mm:21.4}");
+        let deck_mm = 1_000.0 * deck.trolley_drop;
+        println!("{angle:11.0}  {x:13.3}  {left:13.1}  {right:14.1}  {deck_mm:17.4}  {deflection_mm:21.4}");
     }
     Ok(())
 }
 
-fn deck_reactions(x: f64) -> Result<[f64; 2], framex::FrameError> {
+fn solve_deck(x: f64, section: framex::BeamProperties) -> Result<DeckResponse, framex::FrameError> {
     let mut deck = framex::Frame::new();
     // The pin fixes both in-plane translations. The right roller fixes Y.
     // Both supports allow rotation.
@@ -74,11 +85,6 @@ fn deck_reactions(x: f64) -> Result<[f64; 2], framex::FrameError> {
     // Split the beam at the trolley so the force can be applied at a joint.
     // Both elements share the trolley joint's rotation.
     let trolley = deck.add_joint(framex::point(x, 0.0))?;
-    let section = framex::BeamProperties {
-        elastic_modulus: 200e9,
-        area: 0.01,
-        inertia: 8e-6,
-    };
     deck.add_member(left, trolley, section)?;
     deck.add_member(trolley, right, section)?;
     deck.set_load(trolley, framex::load(0.0, -TROLLEY_LOAD, 0.0))?;
@@ -89,5 +95,13 @@ fn deck_reactions(x: f64) -> Result<[f64; 2], framex::FrameError> {
     // Check vertical force balance and moment about the pin independently.
     assert!((left + right - TROLLEY_LOAD).abs() < 1e-8);
     assert!((right * SPAN - TROLLEY_LOAD * x).abs() < 1e-8);
-    Ok([left, right])
+    // For a simply supported span with a point load at a = x, b = L - a.
+    let trolley_drop = -deck.joint_displacement(trolley).expect("solved deck")[1];
+    let expected_drop = TROLLEY_LOAD * x.powi(2) * (SPAN - x).powi(2)
+        / (3.0 * section.elastic_modulus * section.inertia * SPAN);
+    assert!((trolley_drop - expected_drop).abs() < 1e-10);
+    Ok(DeckResponse {
+        reactions: [left, right],
+        trolley_drop,
+    })
 }
